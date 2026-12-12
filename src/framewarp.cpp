@@ -1711,6 +1711,7 @@ static void seq_write()
 
 using SetConstants = uint32_t(const sl::Constants &, const sl::FrameToken &, const sl::ViewportHandle &);
 using SetTag = uint32_t(const sl::ViewportHandle &, const sl::ResourceTag *, uint32_t, void *);
+using SetTagForFrame = uint32_t(const sl::FrameToken &, const sl::ViewportHandle &, const sl::ResourceTag *, uint32_t, void *);
 using EvaluateFeature = uint32_t(uint32_t, const sl::FrameToken &, const sl::BaseStructure **, uint32_t, void *);
 using GetFeatureFunction = uint32_t(uint32_t, const char *, void *&);
 using SetMarker = uint32_t(uint32_t, const sl::FrameToken &);
@@ -1718,6 +1719,7 @@ using GetRawInputDataFn = UINT WINAPI(HRAWINPUT, UINT, LPVOID, PUINT, UINT);
 
 static SetConstants *g_set_constants = nullptr;
 static SetTag *g_set_tag = nullptr;
+static SetTagForFrame *g_set_tag_for_frame = nullptr;
 static EvaluateFeature *g_evaluate_feature = nullptr;
 static GetFeatureFunction *g_get_feature_function = nullptr;
 static SetMarker *g_reflex_set_marker = nullptr, *g_pcl_set_marker = nullptr;
@@ -2897,7 +2899,7 @@ static uint32_t on_set_constants(const sl::Constants &c, const sl::FrameToken &t
 	return g_set_constants(c, token, viewport);
 }
 
-static uint32_t on_set_tag(const sl::ViewportHandle &viewport, const sl::ResourceTag *tags, uint32_t count, void *list)
+static void seen_tags(const sl::ResourceTag *tags, uint32_t count, void *list)
 {
 	for (uint32_t i = 0; tags != nullptr && i < count; i++)
 	{
@@ -2969,7 +2971,33 @@ static uint32_t on_set_tag(const sl::ViewportHandle &viewport, const sl::Resourc
 		g_depth_tag = tag;
 		LeaveCriticalSection(&g_lock);
 	}
+}
+
+static uint32_t on_set_tag(const sl::ViewportHandle &viewport, const sl::ResourceTag *tags, uint32_t count, void *list)
+{
+	seen_tags(tags, count, list);
 	return g_set_tag(viewport, tags, count, list);
+}
+
+// GTA VI ports (VODKA and other larp forks) tag per frame and run DLSS through NGX, not Streamline,
+// so the frame's depth is copied here, on the list it was tagged on, instead of at slEvaluateFeature.
+static uint32_t on_set_tag_for_frame(const sl::FrameToken &token, const sl::ViewportHandle &viewport, const sl::ResourceTag *tags, uint32_t count, void *list)
+{
+	seen_tags(tags, count, list);
+	bool has_depth = false;
+	for (uint32_t i = 0; tags != nullptr && i < count; i++)
+		has_depth |= tags[i].type == sl::BUFFER_DEPTH && tags[i].resource != nullptr && tags[i].resource->native != nullptr;
+	if (has_depth && list != nullptr && g_on.load() && !g_gave_up.load())
+	{
+		const uint32_t index = static_cast<uint32_t>(token);
+		EnterCriticalSection(&g_lock);
+		if (g_game_device == nullptr)
+			static_cast<ID3D12GraphicsCommandList *>(list)->GetDevice(IID_PPV_ARGS(&g_game_device));
+		if (frame_for(index).depth < 0)
+			copy_depth(index, static_cast<ID3D12GraphicsCommandList *>(list));
+		LeaveCriticalSection(&g_lock);
+	}
+	return g_set_tag_for_frame(token, viewport, tags, count, list);
 }
 
 static uint32_t on_evaluate_feature(uint32_t feature, const sl::FrameToken &token, const sl::BaseStructure **inputs, uint32_t count, void *list)
@@ -3356,7 +3384,8 @@ static void *redirect(HMODULE module, const char *dll, const char *name, void *o
 		return nullptr;
 	for (auto imports = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR *>(base + directory.VirtualAddress); imports->Name != 0; imports++)
 	{
-		if (_stricmp(reinterpret_cast<const char *>(base + imports->Name), dll) != 0 || imports->OriginalFirstThunk == 0)
+		// (No dll: any, since a function can be imported through an API set as well as its own DLL.)
+		if ((dll != nullptr && _stricmp(reinterpret_cast<const char *>(base + imports->Name), dll) != 0) || imports->OriginalFirstThunk == 0)
 			continue;
 		auto names = reinterpret_cast<const IMAGE_THUNK_DATA *>(base + imports->OriginalFirstThunk);
 		auto slots = reinterpret_cast<IMAGE_THUNK_DATA *>(base + imports->FirstThunk);
@@ -3383,31 +3412,65 @@ static void *redirect(HMODULE module, const char *dll, const char *name, void *o
 
 static bool g_redirected = false;
 
+struct Hooked
+{
+	const char *dll, *name;
+	void **real;
+	void *ours;
+};
+
+// (USER32's two have no DLL named: a port may import them under another name.)
+static const Hooked g_hooked[] = {
+	{"sl.interposer.dll", "slSetConstants", reinterpret_cast<void **>(&g_set_constants), reinterpret_cast<void *>(&on_set_constants)},
+	{"sl.interposer.dll", "slSetTag", reinterpret_cast<void **>(&g_set_tag), reinterpret_cast<void *>(&on_set_tag)},
+	{"sl.interposer.dll", "slSetTagForFrame", reinterpret_cast<void **>(&g_set_tag_for_frame), reinterpret_cast<void *>(&on_set_tag_for_frame)},
+	{"sl.interposer.dll", "slEvaluateFeature", reinterpret_cast<void **>(&g_evaluate_feature), reinterpret_cast<void *>(&on_evaluate_feature)},
+	{"sl.interposer.dll", "slGetFeatureFunction", reinterpret_cast<void **>(&g_get_feature_function), reinterpret_cast<void *>(&on_get_feature_function)},
+	{"sl.interposer.dll", "slIsFeatureSupported", reinterpret_cast<void **>(&g_is_feature_supported), reinterpret_cast<void *>(&on_is_feature_supported)},
+	{"sl.interposer.dll", "slIsFeatureLoaded", reinterpret_cast<void **>(&g_is_feature_loaded), reinterpret_cast<void *>(&on_is_feature_loaded)},
+	{"sl.interposer.dll", "slSetFeatureLoaded", reinterpret_cast<void **>(&g_set_feature_loaded), reinterpret_cast<void *>(&on_set_feature_loaded)},
+	{nullptr, "GetRawInputData", reinterpret_cast<void **>(&g_get_raw_input_data), reinterpret_cast<void *>(&on_get_raw_input_data)},
+	{nullptr, "RegisterRawInputDevices", reinterpret_cast<void **>(&g_register_raw_input_devices), reinterpret_cast<void *>(&on_register_raw_input_devices)},
+};
+
+using GetProcAddressFn = FARPROC WINAPI(HMODULE, LPCSTR);
+static GetProcAddressFn *g_get_proc_address = nullptr;
+
+// GTA VI ports load Streamline at run time and look its functions up by name, so they never show up in the
+// game's imports: when the game asks sl.interposer.dll for one of them, it is given ours.
+static FARPROC WINAPI on_get_proc_address(HMODULE module, LPCSTR name)
+{
+	const FARPROC real = g_get_proc_address(module, name);
+	if (real == nullptr || IS_INTRESOURCE(name) || module == nullptr || module != GetModuleHandleW(L"sl.interposer.dll"))
+		return real;
+	for (const Hooked &hook : g_hooked)
+	{
+		if (hook.dll == nullptr || strcmp(name, hook.name) != 0)
+			continue;
+		if (*hook.real != nullptr && *hook.real != reinterpret_cast<void *>(real))
+			return real;
+		*hook.real = reinterpret_cast<void *>(real);
+		say("Frame Warp: the game looked up %s at run time; it now passes through the add-on", name);
+		return reinterpret_cast<FARPROC>(hook.ours);
+	}
+	return real;
+}
+
 static void redirect_all()
 {
 	if (g_redirected)
 		return;
 	g_redirected = true;
 	const HMODULE game = GetModuleHandleW(nullptr);
-	const struct
+	if (void *before = redirect(game, nullptr, "GetProcAddress", nullptr))
 	{
-		const char *dll, *name;
-		void **real;
-		void *ours;
-	} imports[] = {
-		{"sl.interposer.dll", "slSetConstants", reinterpret_cast<void **>(&g_set_constants), reinterpret_cast<void *>(&on_set_constants)},
-		{"sl.interposer.dll", "slSetTag", reinterpret_cast<void **>(&g_set_tag), reinterpret_cast<void *>(&on_set_tag)},
-		{"sl.interposer.dll", "slEvaluateFeature", reinterpret_cast<void **>(&g_evaluate_feature), reinterpret_cast<void *>(&on_evaluate_feature)},
-		{"sl.interposer.dll", "slGetFeatureFunction", reinterpret_cast<void **>(&g_get_feature_function), reinterpret_cast<void *>(&on_get_feature_function)},
-		{"sl.interposer.dll", "slIsFeatureSupported", reinterpret_cast<void **>(&g_is_feature_supported), reinterpret_cast<void *>(&on_is_feature_supported)},
-		{"sl.interposer.dll", "slIsFeatureLoaded", reinterpret_cast<void **>(&g_is_feature_loaded), reinterpret_cast<void *>(&on_is_feature_loaded)},
-		{"sl.interposer.dll", "slSetFeatureLoaded", reinterpret_cast<void **>(&g_set_feature_loaded), reinterpret_cast<void *>(&on_set_feature_loaded)},
-		{"USER32.dll", "GetRawInputData", reinterpret_cast<void **>(&g_get_raw_input_data), reinterpret_cast<void *>(&on_get_raw_input_data)},
-		{"USER32.dll", "RegisterRawInputDevices", reinterpret_cast<void **>(&g_register_raw_input_devices),
-			reinterpret_cast<void *>(&on_register_raw_input_devices)},
-	};
+		g_get_proc_address = reinterpret_cast<GetProcAddressFn *>(before);
+		redirect(game, nullptr, "GetProcAddress", reinterpret_cast<void *>(&on_get_proc_address));
+	}
+	if (GetModuleHandleW(L"sl.interposer.dll") != nullptr)
+		say("Frame Warp: sl.interposer.dll was loaded before the add-on: functions the game already looked up are missed");
 	char found[512] = "", missing[512] = "";
-	for (const auto &import : imports)
+	for (const Hooked &import : g_hooked)
 	{
 		// (The real function is known before the entry points at ours: another thread may be calling.)
 		void *before = redirect(game, import.dll, import.name, nullptr);
@@ -3421,7 +3484,7 @@ static void redirect_all()
 		strcat_s(list, 512, import.name);
 	}
 	say("Frame Warp: the game's calls now pass through the add-on: %s%s%s", found[0] != 0 ? found : "none",
-		missing[0] != 0 ? "; not imported by the game (no warp without them): " : "", missing);
+		missing[0] != 0 ? "; not imported by the game (caught if it looks them up at run time instead): " : "", missing);
 	// (For the record only: the game's reads of an Xbox pad.)
 	for (const char *dll : {"xinput9_1_0.dll", "xinput1_4.dll", "xinput1_3.dll"})
 	{
@@ -8129,7 +8192,7 @@ static void on_destroy_swapchain(reshade::api::swapchain *swapchain, bool)
 
 extern "C" __declspec(dllexport) const char *NAME = "Frame Warp";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
-	"NVIDIA Reflex 2 Frame Warp for games that use Streamline. F10 switches it on and off.";
+	"NVIDIA Reflex 2 Frame Warp for GTA VI PC ports and other games that use Streamline. F10 switches it on and off.";
 
 // ReShade calls these each time it loads and unloads its add-ons; the
 // module itself stays (the game holds functions of ours).

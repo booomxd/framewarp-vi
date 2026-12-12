@@ -1,3 +1,36 @@
+# Frame Warp VI - NVIDIA Reflex 2 Frame Warp for GTA VI PC ports
+
+A fork of [chasmlol/reflex2-framewarp-reshade](https://github.com/chasmlol/reflex2-framewarp-reshade) (MIT), adapted for GTA VI PC ports that use NVIDIA Streamline: VODKA and other `larp` forks. Like the original, it is a ReShade add-on that runs NVIDIA's Frame Warp runtime (`nvngx_latewarp.dll` from THE FINALS) just before each frame is shown, turning the picture to your latest mouse aim.
+
+**No NVIDIA files and no game files are in this repository.** You fetch `nvngx_latewarp.dll` from your own Steam account (step 1 below, unchanged from the original).
+
+> **Status: builds, not yet tested in game.** The hooks below are written against VODKA v0.6.3's source. Single-player only; never use it with anti-cheat.
+
+## What changed from the original
+
+GTA VI ports talk to Streamline differently from Cyberpunk 2077, so the add-on now also:
+
+- **Catches Streamline functions looked up at run time.** Ports load `sl.interposer.dll` themselves and find its functions with `GetProcAddress`, so they never appear in the game's import table. The add-on hooks `GetProcAddress` and hands the game its own versions of the Streamline functions it watches.
+- **Handles `slSetTagForFrame`.** Ports tag their buffers per frame with it instead of `slSetTag`.
+- **Copies depth when it is tagged.** Ports run DLSS through NGX directly, not Streamline's `slEvaluateFeature`, so the frame's depth is copied on the command list it is tagged on.
+
+The Cyberpunk-only parts (its camera and look-code hooks, drawing ahead, the HUD shader rebuild) are still in the code; they find nothing in a port and stay off.
+
+## Using it in a port (VODKA)
+
+1. Get `nvngx_latewarp.dll` (see [1. Get the Frame Warp file from THE FINALS](#1-get-the-frame-warp-file-from-the-finals)).
+2. Build the add-on with `build.bat` (needs Visual Studio's C++ tools and Git with Git LFS). It writes `build\FrameWarp.addon64`.
+3. Install [ReShade](https://reshade.me) 6.8.0 or newer, **the build with full add-on support**, for `vodka.exe` with the DirectX 10/11/12 option.
+4. Put `FrameWarp.addon64` and `nvngx_latewarp.dll` next to ReShade's `dxgi.dll`, beside `vodka.exe`.
+5. In VODKA, turn **frame generation on** (Frame generator DLSS, 2x): that is what makes a port hand Streamline its camera, depth and HUD-free frame. The add-on tells Streamline not to generate frames unless you tick Frame generation in its menu.
+6. Leave VODKA's own **Reflex 2 Frame Warp** setting off, so the two do not warp the same frame.
+
+ReShade's log (`ReShade.log` beside `vodka.exe`) has the add-on's lines, starting with "Frame Warp:", including which Streamline functions it caught. If it reports none, ReShade loaded after the port had already looked them up.
+
+---
+
+*The original README follows. Its steps for getting the Frame Warp file and building apply unchanged; the Cyberpunk-specific parts do not apply to GTA VI ports.*
+
 # Frame Warp for ReShade - NVIDIA Reflex 2 Frame Warp in Cyberpunk 2077
 
 A ReShade add-on for Cyberpunk 2077 that uses NVIDIA's Frame Warp runtime (`nvngx_latewarp.dll` from THE FINALS). It updates the view just before display using recent mouse or controller input. This can make camera turns feel more responsive.
