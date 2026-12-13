@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frame Warp VI: Reflex 2 Frame Warp for GTA VI PC ports</title>
+<meta name="description" content="A ReShade add-on and a native SDK that bring NVIDIA Reflex 2 Frame Warp to GTA VI PC ports. No NVIDIA or game files included.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="#top">FRAME WARP <span>VI</span></a>
+  <nav aria-label="Sections">
+    <a href="#demo">Demo</a>
+    <a href="#how">How it works</a>
+    <a href="#install">Install</a>
+    <a href="#ports">Ports</a>
+    <a href="#developers">Developers</a>
+    <a class="gh" href="https://github.com/booomxd/framewarp-vi">GitHub ↗</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">REFLEX 2 · LATEWARP · FOR GTA VI PC PORTS</p>
+      <h1>The frame turns<br>with you.</h1>
+      <p class="lede">Frame Warp turns each finished frame to your latest mouse aim, right before it reaches the screen. It runs NVIDIA's own warp runtime, fetched from your Steam copy of THE FINALS. Use it as a ReShade add-on, or build it into your port with the SDK.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/booomxd/framewarp-vi">Get it on GitHub</a>
+        <a class="btn" href="#developers">Add it to your port</a>
+      </div>
+    </div>
+
+    <figure id="demo" class="demo">
+      <div class="demo-bar">
+        <span class="mono dim">LIVE · MOVE YOUR CURSOR OVER THE SCENE</span>
+        <button id="warp" class="toggle" type="button" aria-pressed="false">Frame Warp <b>OFF</b></button>
+      </div>
+      <canvas id="scene" width="720" height="405" role="img" aria-label="A scene that follows your cursor; with Frame Warp on, the picture catches up with your aim between game frames"></canvas>
+      <div class="demo-controls">
+        <label class="mono">Game frame rate <output id="fpsOut">30</output> fps
+          <input id="fps" type="range" min="15" max="60" step="1" value="30">
+        </label>
+        <p class="mono dim legend"><i class="sw lime"></i> your aim now <i class="sw hatch"></i> edge the warp has to fill</p>
+      </div>
+    </figure>
+  </section>
+
+  <section id="how" class="section">
+    <div class="section-head">
+      <p class="eyebrow">HOW IT WORKS</p>
+      <h2>One frame, left to right.</h2>
+      <p class="dim">Drag along the timeline, or let it play.</p>
+    </div>
+    <div class="timeline" id="timeline" tabindex="0" aria-label="Timeline of one frame; use the arrow keys to move through it">
+      <div class="track"><span class="label">Mouse input</span><div class="lane ticks"></div></div>
+      <div class="track"><span class="label">Game draws frame</span><div class="lane"><div class="block grey" style="left:0;width:62%"></div></div></div>
+      <div class="track"><span class="label">Frame Warp</span><div class="lane"><div class="block lime" style="left:64%;width:10%"></div></div></div>
+      <div class="track"><span class="label">On screen</span><div class="lane"><div class="block outline" style="left:76%;width:24%"></div></div></div>
+      <div class="playhead" id="playhead" aria-hidden="true"></div>
+    </div>
+    <ol class="steps-explain">
+      <li data-at="0"><b>The game reads your mouse</b> and starts drawing with that aim.</li>
+      <li data-at="30"><b>You keep moving.</b> The frame being drawn does not know.</li>
+      <li data-at="64"><b>Frame Warp reads the newest input</b> and turns the finished picture to match. The HUD stays still.</li>
+      <li data-at="80"><b>The screen shows your aim now,</b> not the aim from when the frame began.</li>
+    </ol>
+  </section>
+
+  <section id="install" class="section">
+    <div class="section-head">
+      <p class="eyebrow">INSTALL · RESHADE ADD-ON</p>
+      <h2>Four steps in.</h2>
+      <p class="dim">Tick them off as you go. Your progress stays on this device.</p>
+    </div>
+    <ol class="checklist" id="checklist">
+      <li><label><input type="checkbox" data-step="1"> <span><b>Fetch <code>nvngx_latewarp.dll</code></b> from THE FINALS with <code>scripts\get-frame-warp-file.cmd</code>. Sign-in is a QR code in your Steam app; THE FINALS does not need to be installed.</span></label></li>
+      <li><label><input type="checkbox" data-step="2"> <span><b>Install ReShade</b> 6.8.0 or newer, the build with full add-on support, for <code>vodka.exe</code>.</span></label></li>
+      <li><label><input type="checkbox" data-step="3"> <span><b>Drop <code>FrameWarp.addon64</code> and the DLL</b> next to ReShade's <code>dxgi.dll</code>.</span></label></li>
+      <li><label><input type="checkbox" data-step="4"> <span><b>In VODKA:</b> frame generation on (it makes the port hand Streamline its camera and depth), and VODKA's own Frame Warp off.</span></label></li>
+    </ol>
+    <p class="progress mono" id="progress" aria-live="polite">0 of 4 done</p>
+  </section>
+
+  <section id="ports" class="section">
+    <div class="section-head">
+      <p class="eyebrow">PORTS</p>
+      <h2>Where it can run.</h2>
+    </div>
+    <div class="filters" role="group" aria-label="Filter ports">
+      <button type="button" class="chip on" data-filter="all">All</button>
+      <button type="button" class="chip" data-filter="addon">ReShade add-on</button>
+      <button type="button" class="chip" data-filter="sdk">SDK</button>
+    </div>
+    <div class="table-wrap">
+      <table class="ports">
+        <thead><tr><th>Port</th><th>GPU</th><th>Route</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr data-route="addon sdk"><td>VODKA</td><td>NVIDIA RTX</td><td>Add-on or SDK</td><td><span class="pill amber">Hooks written against v0.6.3 · untested in game</span></td></tr>
+          <tr data-route="addon sdk"><td>Other larp forks using Streamline</td><td>NVIDIA RTX</td><td>Add-on or SDK</td><td><span class="pill grey">Unverified</span></td></tr>
+          <tr data-route="sdk"><td>Any port with its own D3D12 renderer</td><td>NVIDIA RTX</td><td>SDK</td><td><span class="pill grey">Integrate with framewarp.h</span></td></tr>
+          <tr data-route=""><td>AMD-first ports (FSR frame generation)</td><td>AMD</td><td>None</td><td><span class="pill red">Not possible: NVIDIA's runtime is RTX only</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="developers" class="section">
+    <div class="section-head">
+      <p class="eyebrow">FOR PORT DEVELOPERS</p>
+      <h2>Add it to your port.</h2>
+      <p class="dim"><code>framewarp.dll</code> is a small C API over NVIDIA's runtime. No ReShade, no hooks: your renderer calls it once a frame.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Code examples">
+      <button type="button" role="tab" class="tab on" aria-selected="true" aria-controls="code-c" id="tab-c">C / C++</button>
+      <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="code-rust" id="tab-rust">Rust</button>
+      <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="code-build" id="tab-build">Build</button>
+    </div>
+    <div class="code-panels">
+<pre role="tabpanel" id="code-c" aria-labelledby="tab-c"><code>fw_create_info info = { sizeof info, device, L"latewarp", L"logs", log, NULL };
+if (fw_create(&amp;info, &amp;fw) != FW_OK) { /* leave Frame Warp off */ }
+
+fw_frame f = { sizeof f };
+f.command_list = list;
+f.color = hudless;  f.depth = depth;  f.output = warped;
+f.width = 1920;  f.height = 1080;
+f.rendered_world_to_view = drawn.view;  f.rendered_view_to_clip = drawn.proj;
+f.target_world_to_view   = now.view;    f.target_view_to_clip   = now.proj;
+fw_evaluate(fw, &amp;f);   /* then present `warped` */</code></pre>
+<pre role="tabpanel" id="code-rust" aria-labelledby="tab-rust" hidden><code>let lib = framewarp::Framewarp::load(Path::new("framewarp.dll"))?; // Err: leave it off
+let mut fw = unsafe { lib.create(device.as_raw(), &amp;latewarp_dir, &amp;log_dir, None, null_mut()) }?;
+let frame = framewarp::Frame::new(list.as_raw(), hudless.as_raw(), depth.as_raw(),
+    warped.as_raw(), (1920, 1080), (&amp;drawn_view, &amp;drawn_proj), (&amp;now_view, &amp;now_proj));
+unsafe { fw.evaluate(&amp;frame) }?;</code></pre>
+<pre role="tabpanel" id="code-build" aria-labelledby="tab-build" hidden><code>git clone https://github.com/booomxd/framewarp-vi
+cd framewarp-vi
+sdk\build.bat                       :: framewarp.dll + framewarp.lib
+cd sdk\rust\framewarp
+cargo run --example check -- ..\..\build\framewarp.dll</code></pre>
+      <button type="button" class="copy mono" id="copy">Copy</button>
+    </div>
+    <ul class="needs">
+      <li><b>Camera drawn with</b> and <b>camera now</b>: 16-float matrices, row-major, no jitter.</li>
+      <li><b>Depth</b> for the same frame, and whether it is inverted.</li>
+      <li><b>The picture without the HUD</b>, if you have it, so the HUD stays still.</li>
+      <li><b>Resource states:</b> inputs as non-pixel-shader resources, output as UAV.</li>
+    </ul>
+    <a class="btn" href="https://github.com/booomxd/framewarp-vi/blob/main/sdk/README.md">Read the integration guide</a>
+  </section>
+
+  <section class="facts">
+    <div><p class="eyebrow">SHIPS</p><p>No NVIDIA or game files</p></div>
+    <div><p class="eyebrow">NEEDS</p><p>NVIDIA RTX · a Streamline port or the SDK</p></div>
+    <div><p class="eyebrow">STATUS</p><p>Builds · not yet tested in game</p></div>
+  </section>
+</main>
+
+<footer class="foot mono dim">
+  <p>Fork of <a href="https://github.com/chasmlol/reflex2-framewarp-reshade">chasmlol/reflex2-framewarp-reshade</a> (MIT). Frame Warp is NVIDIA's. Not affiliated with NVIDIA, Rockstar Games, Take-Two or Embark Studios. Single-player only: never use it with anti-cheat.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
