@@ -21,6 +21,7 @@
     <a href="#developers">Developers</a>
     <a class="gh" href="https://github.com/booomxd/framewarp-vi">GitHub ↗</a>
   </nav>
+  <div class="scrollbar" id="scrollBar" aria-hidden="true"></div>
 </header>
 
 <main id="top">
@@ -37,16 +38,29 @@
 
     <figure id="demo" class="demo">
       <div class="demo-bar">
-        <span class="mono dim">LIVE · MOVE YOUR CURSOR OVER THE SCENE</span>
-        <button id="warp" class="toggle" type="button" aria-pressed="false">Frame Warp <b>OFF</b></button>
+        <span class="mono dim">LIVE · MOVE YOUR MOUSE OVER THE SCENE</span>
+        <div class="segmented" role="radiogroup" aria-label="View">
+          <button type="button" role="radio" data-mode="off" aria-checked="true">Off</button>
+          <button type="button" role="radio" data-mode="on" aria-checked="false">Frame Warp</button>
+          <button type="button" role="radio" data-mode="compare" aria-checked="false">Compare</button>
+        </div>
       </div>
-      <canvas id="scene" width="720" height="405" role="img" aria-label="A scene that follows your cursor; with Frame Warp on, the picture catches up with your aim between game frames"></canvas>
+      <canvas id="scene" width="720" height="405" tabindex="0" role="img" aria-label="A game scene. Move your mouse over it, drag on a touch screen, or use the arrow keys to aim. Without Frame Warp the game's crosshair trails your aim; with it, the crosshair stays on your aim."></canvas>
       <div class="demo-controls">
         <label class="mono">Game frame rate <output id="fpsOut">30</output> fps
           <input id="fps" type="range" min="15" max="60" step="1" value="30">
         </label>
-        <p class="mono dim legend"><i class="sw lime"></i> your aim now <i class="sw hatch"></i> edge the warp has to fill</p>
+        <button type="button" class="toggle" id="freeze" aria-pressed="false">Freeze game</button>
       </div>
+      <div class="demo-stats">
+        <div><span class="mono dim">AIM AGE ON SCREEN</span><b id="age" class="mono">–</b></div>
+        <div><span class="mono dim">BEHIND YOUR AIM</span><b id="behind" class="mono">–</b></div>
+        <figure class="graph-wrap">
+          <canvas id="graph" width="720" height="90" role="img" aria-label="Graph of the last four seconds: how old the aim on screen is, without Frame Warp (grey) and with it (pink)"></canvas>
+          <figcaption class="mono dim legend">Aim age over 4 s: <i class="sw grey"></i> without <i class="sw pink"></i> with Frame Warp</figcaption>
+        </figure>
+      </div>
+      <p class="mono dim demo-note" id="demoNote"></p>
     </figure>
   </section>
 
@@ -54,12 +68,14 @@
     <div class="section-head">
       <p class="eyebrow">HOW IT WORKS</p>
       <h2>One frame, left to right.</h2>
-      <p class="dim">Drag along the timeline, or let it play.</p>
+      <p class="dim">Drag along the timeline, click a step, or let it play.</p>
     </div>
-    <div class="timeline" id="timeline" tabindex="0" aria-label="Timeline of one frame; use the arrow keys to move through it">
+    <p class="tl-note" id="tlNote" aria-live="polite"></p>
+    <div class="timeline" id="timeline" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Timeline of one frame; use the arrow keys to move through it">
+      <span class="tl-time mono" id="tlTime">0 ms</span>
       <div class="track"><span class="label">Mouse input</span><div class="lane ticks"></div></div>
       <div class="track"><span class="label">Game draws frame</span><div class="lane"><div class="block grey" style="left:0;width:62%"></div></div></div>
-      <div class="track"><span class="label">Frame Warp</span><div class="lane"><div class="block lime" style="left:64%;width:10%"></div></div></div>
+      <div class="track"><span class="label">Frame Warp</span><div class="lane"><div class="block pink" style="left:64%;width:10%"></div></div></div>
       <div class="track"><span class="label">On screen</span><div class="lane"><div class="block outline" style="left:76%;width:24%"></div></div></div>
       <div class="playhead" id="playhead" aria-hidden="true"></div>
     </div>
@@ -78,11 +94,13 @@
       <p class="dim">Tick them off as you go. Your progress stays on this device.</p>
     </div>
     <ol class="checklist" id="checklist">
-      <li><label><input type="checkbox" data-step="1"> <span><b>Fetch <code>nvngx_latewarp.dll</code></b> from THE FINALS with <code>scripts\get-frame-warp-file.cmd</code>. Sign-in is a QR code in your Steam app; THE FINALS does not need to be installed.</span></label></li>
+      <li><label><input type="checkbox" data-step="1"> <span><b>Fetch <code>nvngx_latewarp.dll</code></b> from THE FINALS with <code>scripts\get-frame-warp-file.cmd</code>. Sign-in is a QR code in your Steam app; THE FINALS does not need to be installed.</span></label>
+        <div class="copies"><button type="button" class="copy-inline mono" data-copy="winget install SteamRE.DepotDownloader">Copy: install DepotDownloader</button><button type="button" class="copy-inline mono" data-copy="scripts\get-frame-warp-file.cmd">Copy: fetch the DLL</button></div></li>
       <li><label><input type="checkbox" data-step="2"> <span><b>Install ReShade</b> 6.8.0 or newer, the build with full add-on support, for <code>vodka.exe</code>.</span></label></li>
       <li><label><input type="checkbox" data-step="3"> <span><b>Drop <code>FrameWarp.addon64</code> and the DLL</b> next to ReShade's <code>dxgi.dll</code>.</span></label></li>
       <li><label><input type="checkbox" data-step="4"> <span><b>In VODKA:</b> frame generation on (it makes the port hand Streamline its camera and depth), and VODKA's own Frame Warp off.</span></label></li>
     </ol>
+    <div class="meter" aria-hidden="true"><div id="progressBar"></div></div>
     <p class="progress mono" id="progress" aria-live="polite">0 of 4 done</p>
   </section>
 
@@ -92,18 +110,19 @@
       <h2>Where it can run.</h2>
     </div>
     <div class="filters" role="group" aria-label="Filter ports">
-      <button type="button" class="chip on" data-filter="all">All</button>
-      <button type="button" class="chip" data-filter="addon">ReShade add-on</button>
-      <button type="button" class="chip" data-filter="sdk">SDK</button>
+      <button type="button" class="chip on" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-filter="addon" aria-pressed="false">ReShade add-on</button>
+      <button type="button" class="chip" data-filter="sdk" aria-pressed="false">SDK</button>
+      <span class="mono dim count" id="portCount" aria-live="polite">4 of 4 shown</span>
     </div>
     <div class="table-wrap">
       <table class="ports">
-        <thead><tr><th>Port</th><th>GPU</th><th>Route</th><th>Status</th></tr></thead>
+        <thead><tr><th>Port (open for details)</th><th>GPU</th><th>Route</th><th>Status</th></tr></thead>
         <tbody>
-          <tr data-route="addon sdk"><td>VODKA</td><td>NVIDIA RTX</td><td>Add-on or SDK</td><td><span class="pill amber">Hooks written against v0.6.3 · untested in game</span></td></tr>
-          <tr data-route="addon sdk"><td>Other larp forks using Streamline</td><td>NVIDIA RTX</td><td>Add-on or SDK</td><td><span class="pill grey">Unverified</span></td></tr>
-          <tr data-route="sdk"><td>Any port with its own D3D12 renderer</td><td>NVIDIA RTX</td><td>SDK</td><td><span class="pill grey">Integrate with framewarp.h</span></td></tr>
-          <tr data-route=""><td>AMD-first ports (FSR frame generation)</td><td>AMD</td><td>None</td><td><span class="pill red">Not possible: NVIDIA's runtime is RTX only</span></td></tr>
+          <tr data-route="addon sdk"><td><details><summary>VODKA</summary><p>Hands Streamline its camera, depth and HUD-free frame while its own frame generation is on, which is what the add-on reads. VODKA also has its own built-in Frame Warp: use one or the other.</p></details></td><td>NVIDIA RTX</td><td>Add-on or SDK</td><td><span class="pill amber">Hooks written against v0.6.3 · untested in game</span></td></tr>
+          <tr data-route="addon sdk"><td><details><summary>Other larp forks using Streamline</summary><p>Likely the same Streamline path as VODKA, since they share its code. Not checked yet: the add-on's lines in ReShade.log say which Streamline calls it caught.</p></details></td><td>NVIDIA RTX</td><td>Add-on or SDK</td><td><span class="pill grey">Unverified</span></td></tr>
+          <tr data-route="sdk"><td><details><summary>Any port with its own D3D12 renderer</summary><p>Call <code>fw_evaluate</code> once a frame with the camera the frame was drawn with, the camera now, depth and the picture. The integration guide lists every input.</p></details></td><td>NVIDIA RTX</td><td>SDK</td><td><span class="pill grey">Integrate with framewarp.h</span></td></tr>
+          <tr data-route=""><td><details><summary>AMD-first ports (FSR frame generation)</summary><p><code>nvngx_latewarp.dll</code> is NVIDIA's and runs only on GeForce RTX cards, so neither route can run on AMD.</p></details></td><td>AMD</td><td>None</td><td><span class="pill red">Not possible: NVIDIA's runtime is RTX only</span></td></tr>
         </tbody>
       </table>
     </div>
