@@ -1,0 +1,9 @@
+[package]
+name = "framewarp"
+version = "1.0.0"
+edition = "2021"
+description = "Bindings to framewarp.dll: NVIDIA Reflex 2 Frame Warp for GTA VI PC ports (loaded at run time)"
+license = "MIT"
+repository = "https://github.com/booomxd/framewarp-vi"
+
+[dependencies]

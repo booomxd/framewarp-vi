@@ -14,3 +14,6 @@ build/
 *.log
 *.csv
 *.bmp
+
+# Library crate: no lock file
+sdk/rust/**/Cargo.lock

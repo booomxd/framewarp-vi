@@ -6,6 +6,10 @@ A fork of [chasmlol/reflex2-framewarp-reshade](https://github.com/chasmlol/refle
 
 > **Status: builds, not yet tested in game.** The hooks below are written against VODKA v0.6.3's source. Single-player only; never use it with anti-cheat.
 
+## For port developers: the SDK
+
+Want Frame Warp inside your port's own renderer, with no ReShade? [`sdk/`](sdk/README.md) has `framewarp.dll`, a small C API (`framewarp.h`), Rust bindings that load it at run time, and a guide to what your port has to provide.
+
 ## What changed from the original
 
 GTA VI ports talk to Streamline differently from Cyberpunk 2077, so the add-on now also:

@@ -1,0 +1,31 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Git LFS (the NGX import library is stored with it)
+        run: git lfs install
+      - name: Add-on
+        shell: cmd
+        run: build.bat
+      - name: SDK
+        shell: cmd
+        run: sdk\build.bat
+      - name: Rust bindings, error paths without a GPU
+        working-directory: sdk/rust/framewarp
+        run: cargo run --example check -- ..\..\build\framewarp.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: framewarp-vi
+          path: |
+            build/FrameWarp.addon64
+            sdk/build/framewarp.dll
+            sdk/build/framewarp.lib
+            sdk/include/framewarp.h
